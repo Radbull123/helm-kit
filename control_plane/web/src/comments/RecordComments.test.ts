@@ -235,6 +235,22 @@ test.each(['csrf', 'session'])('recordComments__when_a_comment_is_refused_for_%s
     buttonNamed(screen, 'Write comment').attributes('disabled')]).toEqual([true, false, WORDS, undefined]));
 });
 
+test('recordComments__when_a_comment_is_refused_for_a_gone_login_and_the_login_read_gets_no_answer__then_the_page_does_not_say_it_is_live', async () => {
+  const { replies, sent, screen, field, press } = await openedUnlocked(refusedFor(403, 'session'));
+  await field.setValue(WORDS);
+  const loginRead = heldReply(NO_ANSWER);
+  replies[SESSION_READ] = loginRead.reply;
+  const readsBefore = sentTo(sent, SESSION_READ).length;
+
+  await press();
+  await vi.waitFor(() => expect(shownLine(screen)).toContain('Unlock again'));  // the login read is out: nothing says it is live
+  loginRead.release();
+
+  await vi.waitFor(() => expect(sentTo(sent, SESSION_READ).length).toBe(readsBefore + 3));  // asked again and twice more, as a read of a server that is down is
+  await flushPromises();
+  expect([shownLine(screen).includes('live again'), shownLine(screen).includes('Unlock again'), field.element.value]).toEqual([false, true, WORDS]);
+});
+
 test('recordComments__when_words_grow_too_long_after_a_send__then_the_page_still_says_what_became_of_it', async () => {
   const { screen, field, press } = await openedUnlocked(STOPPED);
   await field.setValue(WORDS);

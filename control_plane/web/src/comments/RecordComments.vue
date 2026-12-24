@@ -6,7 +6,7 @@ import { newTurnId, postChange, wordsFit, type OwnerComment } from '../api/owner
 import { threadKey, type RecordReply } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS, HEADING_COUNT_LOOK, ROW_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
-import { saysLoginGone, useOwnerSession } from '../composables/useOwnerSession';
+import { useOwnerSession } from '../composables/useOwnerSession';
 import { useThread } from '../composables/useThread';
 import { readTime } from '../frame';
 import { FRAME_PROBLEM_SENTENCE, unlessFrameSays } from '../frameProblem';
@@ -27,7 +27,7 @@ const problemLine = computed(() => (problem.value?.kind === 'server-down'
   : problem.value && COMMENTS_UNREAD));
 
 const queryClient = useQueryClient();
-const { session, canWrite, ownerOrigin, noteRefusal } = useOwnerSession();
+const { session, canWrite, ownerOrigin, loginRenewed, noteRefusal } = useOwnerSession();
 const typed = ref('');
 const text = computed(() => typed.value.replace(REFUSED_CHARACTER, ' ').trim());
 // The id of each text sent and not yet written: harness writes one id once and keeps its first words, so a text goes out again under its own.
@@ -49,13 +49,12 @@ const { mutate: send, isPending: sending, data: outcome } = useMutation({
   },
   onSettled: () => queryClient.invalidateQueries({ queryKey: threadKey(collection, props.record.id) }),
 });
-// Unlocking, which the refusal's own sentence asks for, is no longer needed, and a reload would drop the words.
-const loginRenewed = computed(() => canWrite.value && outcome.value?.ok === false && saysLoginGone(outcome.value.problem));
 // A written outcome speaks of words that left the field: under new ones it would read as theirs.
 const writtenUnderNewWords = computed(() => typed.value !== '' && outcome.value !== undefined && writeOutcome(outcome.value) === 'written');
 const line = computed(() => [
   tooLong.value ? TOO_LONG_LINE : '',
-  loginRenewed.value ? 'Nothing was written. Your login is live again: press Write comment to send these words.'
+  // Unlocking, which the refusal's own sentence asks for, is no longer needed, and a reload would drop the words.
+  loginRenewed(outcome.value) ? 'Nothing was written. Your login is live again: press Write comment to send these words.'
     : outcome.value && !writtenUnderNewWords.value ? commentLine(outcome.value, ownerOrigin) : '',
   typed.value && !canWrite.value ? 'Unlock in another tab; leaving this page drops these words.' : '',
 ].filter(Boolean).join(' '));
