@@ -1,17 +1,18 @@
 <script setup lang="ts">
-// The opened waiting item: the steps to the list and to its neighbours, what the owner is asked, then the record as its own
-// screen draws it, its rail stacked under the text.
+// The opened waiting item: the steps to the list and to its neighbours, then the record as its own screen draws it, the reply in
+// it, its rail stacked under the text.
 import { computed, ref } from 'vue';
 import { recordResource, settingsResource } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS, BTN_SHAPE } from '../components/looks';
 import RecordLink from '../components/RecordLink.vue';
 import TextLink from '../components/TextLink.vue';
 import { useResource } from '../composables/useResource';
+import OwnerReply from '../owner/OwnerReply.vue';
 import { RECORD_COLLECTIONS } from '../paths';
 import RecordPanel from '../record/RecordPanel.vue';
 import { NO_PR_LINKS, type PrLinking } from '../record/recordParts';
-import WaitingAsk from './WaitingAsk.vue';
-import { waitingHref, type WaitingChosen, type WaitingSteps } from './waitingView';
+import { escalatedAs } from '../record/teamPick';
+import { approvedOf, heldOf, optionsOf, waitingHref, type WaitingChosen, type WaitingSteps } from './waitingView';
 
 const props = defineProps<{ steps: WaitingSteps; chosen: WaitingChosen }>();
 const emit = defineEmits<{ sent: [] }>();
@@ -32,6 +33,12 @@ function noteSent(): void {
   repliedTo.value = listedRecord.value.id;
   emit('sent');
 }
+// What the reply binds to, or an empty text where that record writes none; and a lead's answer the reply does not bind to.
+const pick = computed(() => approvedOf(props.steps.shown) ?? { text: '', source: props.steps.shown.record });
+const others = computed(() => {
+  const held = heldOf(props.steps.shown);
+  return held === null ? [] : [{ name: `Held answer ${held.source.id}`, ...held }];
+});
 const openHref = (id: string): string => waitingHref(props.chosen, { open: id });
 </script>
 
@@ -46,7 +53,10 @@ const openHref = (id: string): string => waitingHref(props.chosen, { open: id })
       <span class="mx-2 whitespace-nowrap">{{ steps.place }}</span>
       <RecordLink :target="steps.shown.record" class="ml-auto" mono>{{ steps.shown.record.id }} ↗</RecordLink>
     </div>
-    <WaitingAsk :entry="steps.shown" :linking="linking" @sent="noteSent" />
-    <RecordPanel :reply="record" :linking="linking" stacked />
+    <RecordPanel :reply="record" :linking="linking" :others="others" stacked>
+      <!-- Every Waiting item waits on the owner, and the pane's own Next moves on, so the form links no next item of its own. -->
+      <OwnerReply :key="steps.shown.record.id" :id="steps.shown.record.id" decidable :next-link="false" :pick="pick"
+        :options="optionsOf(steps.shown)" :escalated-as="escalatedAs(record)" :linking="linking" @sent="noteSent" />
+    </RecordPanel>
   </section>
 </template>
