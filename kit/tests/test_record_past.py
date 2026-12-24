@@ -61,6 +61,7 @@ ARCHIVED_FILE = f"inbox/helm/archive/{QUESTION_ID}.md"
 NOTE_FILE = f"outbox/{MODULE}/{QUESTION_ID}.answered.md"
 BY_HAND = "a commit by hand"
 POLL_SECONDS = 0.02
+MUCH_LATER = "2099-01-01T00:00:00Z"
 
 
 def stream(project: Path, environ: Mapping[str, str], record_id: str) -> list[dict]:
@@ -116,6 +117,8 @@ def test_thread_show__when_a_question_was_asked_noted_answered_reopened_and_answ
     first_decision, second_words = answered.answer["records"][1]["id"], "A, but only for new customers."
     second_decision = decided(project, git_environ, second_words, flags=["--question", question_id, "--supersedes", first_decision])
     ran(project, git_environ, "claim", question_id)
+    ran(project, git_environ, "answer", question_id, "--partial", "--answer", "I look at the ledger first.", "--answered-by", OWNER)  # as before the reopening
+    ran(project, git_environ, "claim", question_id)
     ran(project, git_environ, "answer", question_id, "--answer", "yes", "--answered-by", OWNER, "--decision", second_decision)
     next_second(stream(project, git_environ, question_id)[-1]["at"])
     decided(project, git_environ, "Do not count at all.", flags=["--supersedes", second_decision])  # it answers nothing, and changes no word of what was answered
@@ -129,13 +132,14 @@ def test_thread_show__when_a_question_was_asked_noted_answered_reopened_and_answ
         ("note", "I look at the ledger first.", by_session), ("status", "open → partial", "claude-code"), ("note", "I look at the ledger first.", by_session),
         ("answer", "B", "Anna"), ("status", "partial → answered", "Anna"),
         ("status", "answered → open", "claude-code"),
-        ("answer", second_words, by_session), ("status", "open → answered", "claude-code"),
+        ("note", "I look at the ledger first.", by_session), ("status", "open → partial", "claude-code"),
+        ("answer", second_words, by_session), ("status", "partial → answered", "claude-code"),
     ]
     first, second = (entry for entry in entries if entry["entry_kind"] == "answer")
     assert (first["decision"], first["picked"], first["source"]) == (first_decision, {"letter": "B", "text": OPTIONS["B"]}, f"outbox/{MODULE}/{question_id}.answered.md")
     assert (second["decision"], second["picked"], second["source"]) == (second_decision, {"letter": "A", "text": OPTIONS["A"]}, f"decisions/{second_decision}.md")
     assert [(entry["before"], entry["after"]) for entry in entries if entry["entry_kind"] == "status"] == [
-        (None, "open"), ("open", "partial"), ("partial", "answered"), ("answered", "open"), ("open", "answered"),
+        (None, "open"), ("open", "partial"), ("partial", "answered"), ("answered", "open"), ("open", "partial"), ("partial", "answered"),
     ]
     assert f"{first['at']} · owner Anna · answer · picked B · {first_decision}" in printed
 
@@ -235,7 +239,7 @@ def test_thread_show__when_the_owner_gave_a_verdict__then_it_shows_the_word_and_
         assert given.status == "written", given
     else:
         said = ["ok"] if word == "ok" else [f"{word}: {words}", "--bottom-line", "The owner said otherwise."]
-        slow = committed_at(git_environ, "2099-01-01T00:00:00Z")  # the commit lands long after its line was written
+        slow = committed_at(git_environ, MUCH_LATER)  # the commit lands long after its line was written
         ran(project, slow, "verdict", decision_id, *said, "--source", "Helm chat 2026-12-01")
 
     entries = stream(project, git_environ, decision_id)
@@ -243,6 +247,8 @@ def test_thread_show__when_the_owner_gave_a_verdict__then_it_shows_the_word_and_
     owner, writer = ("Anna", "Anna") if in_pane else ("Anna · written by claude-code", "claude-code")
     assert told(entries) == [("status", "pending-review", "claude-code"), ("verdict", words, owner), ("status", f"pending-review → {after}", writer)]
     assert (entries[1]["author"]["kind"], entries[1]["verdict"], entries[1]["decision"]) == ("owner", verdict, None if word == "ok" else "D-T-0002")
+    printed = ran(project, git_environ, "thread", "show", decision_id).splitlines()
+    assert " · ".join([entries[1]["at"], f"owner {owner}", "verdict", verdict, *([] if word == "ok" else ["D-T-0002"])]) in printed
     if word != "ok":  # the same commit made the successor, and its verdict is not on it
         assert [entry["entry_kind"] for entry in stream(project, git_environ, "D-T-0002")] == ["status"]
 
@@ -419,11 +425,13 @@ def test_thread_show__when_no_commit_says_that_a_feature_moved__then_one_error_l
         committed(project, git_environ, f"{MODULE}: BIL-002 feature — status blocked → in_progress\n\nBy: codex", with_status(held, "in_progress"))
     elif next_mover:
         ran(project, git_environ, "feature", MODULE, "BIL-002", "--status", "in_progress", "--why", "It goes on.")
+    committed(project, committed_at(git_environ, MUCH_LATER), "tidy", {"tidy.md": "One file more.\n"})  # a commit that concerns nobody
 
     entries = stream(project, git_environ, "BIL-002")
 
     gap = ("error", "BIL-002 went from pending to blocked, and no commit says so", "harness")
     assert told(entries) == [("status", "pending", "claude-code"), gap, *([("status", "blocked → in_progress", next_mover)] if next_mover else [])]
+    assert (entries[1]["at"] == MUCH_LATER) is not bool(next_mover)  # a gap before no move speaks of now
 
 
 def test_thread_show__when_no_command_added_a_feature__then_nothing_is_claimed_of_its_first_state(tmp_path, git_environ):
@@ -485,6 +493,14 @@ def test_thread_show__when_an_action_ended_by_its_own_state__then_no_other_file_
 def test_thread_show__when_two_actions_name_each_other_as_the_outcome__then_each_stands_once(tmp_path, git_environ):
     other = f"A-{MODULE}-0002"
     project = thread_project(tmp_path, git_environ, {**action_file(ACTION_ID, "requested", other), **action_file(other, "uncertain", ACTION_ID)})
+
+    assert [entry["text"] for entry in stream(project, git_environ, ACTION_ID)] == ["requested", "requested → uncertain"]
+
+
+def test_thread_show__when_two_actions_name_one_action_as_theirs__then_the_first_of_them_is_its_outcome(tmp_path, git_environ):
+    first, second = f"A-{MODULE}-0002", f"A-{MODULE}-0003"
+    outcomes = {**action_file(first, "uncertain", ACTION_ID), **action_file(second, "failed", ACTION_ID)}
+    project = thread_project(tmp_path, git_environ, {**action_file(ACTION_ID, "requested", "null"), **outcomes})
 
     assert [entry["text"] for entry in stream(project, git_environ, ACTION_ID)] == ["requested", "requested → uncertain"]
 
