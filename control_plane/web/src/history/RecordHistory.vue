@@ -20,8 +20,8 @@ import RecordText from '../record/RecordText.vue';
 import { changeOf, isAgent, rowsOf } from './historyRows';
 
 const props = defineProps<{ record: Pick<RecordReply, 'id' | 'kind'>; linking: PrLinking }>();
-// sent: the field holds words, so a list that shows this record keeps it shown whatever its next reads say.
-const emit = defineEmits<{ sent: [] }>();
+// sent: the field holds words, so a list that shows this record keeps it shown whatever its next reads say. settled: they are written.
+const emit = defineEmits<{ sent: []; settled: [] }>();
 const HISTORY_UNREAD = 'The history could not be read. Reload the page to try again.';
 // What stands out beside the words: the owner's own, and what of an agent's must not be passed over.
 const EDGE_LOOKS: Readonly<Record<string, string>> = { question: 'border-s-amber', error: 'border-s-red' };
@@ -62,6 +62,7 @@ const { mutate: send, isPending: sending, data: outcome } = useMutation({
     else if (reply.value.status === 'written') {
       turnIds.delete(words.text);
       typed.value = '';
+      emit('settled');
     }
   },
   onSettled: () => {

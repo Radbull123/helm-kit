@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Waiting for you: what waits and why comes from the API; rows, chips and the opened item are built here. The address is the
-// screen's state, save one: the item a reply was sent from stays open after a re-read drops it, until the owner changes the address.
-import { computed, shallowRef, watch } from 'vue';
+// screen's state, save one: the item the owner typed in or sent from stays open, whatever the list then holds, until they open another
+// or, with nothing left to send in it, change the address.
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { waitingResource, type WaitingEntry } from '../api/resources';
 import { HEADING_COUNT_LOOK } from '../components/looks';
@@ -14,7 +15,7 @@ import Tool from '../components/Tool.vue';
 import Toolbar from '../components/Toolbar.vue';
 import ToolRow from '../components/ToolRow.vue';
 import { useCountedList } from '../composables/useCountedList';
-import { useResource } from '../composables/useResource';
+import { countable, useResource } from '../composables/useResource';
 import { offeredModule } from '../lists/facets';
 import { readChosen } from '../lists/listAddress';
 import { priorityOf } from '../record/recordFacts';
@@ -40,6 +41,7 @@ const sentModule = computed(() => offeredModule(chosen.value.module, [], every.v
 const asked = computed<WaitingChosen>(() => ({ ...chosen.value, module: sentModule.value ?? '' }));
 const { rows, facets, problem } = useCountedList(waitingResource, WAITING_FACETS, () => requestsOf(asked.value));
 const shown = computed(() => rows.value ?? []);
+const isCounted = computed(() => countable({ value: rows, problem }) !== undefined);
 // Chip hrefs come from the address, not from what is asked: while the every-read loads, asked.module is '' and a chip clicked then would drop the module.
 const toolbar = computed(() => chipsOf(chosen.value, facets.value));
 const kept = shallowRef<WaitingEntry | null>(null);
@@ -49,10 +51,13 @@ const unreadable = computed(() => shown.value.filter((entry) => entry.reason ===
 const unread = computed(() => every.value?.unread ?? []);  // files no record stands for: no filter can say anything of them
 const unreadCount = computed(() => unreadable.value.length + unread.value.length);
 const steps = computed(() => shownSteps(shown.value, chosen.value.open, kept.value));
-// A kept item the list no longer holds is still the one open, so a narrow window shows its pane and not the list.
-const isOpen = computed(() => isNamedRow(shown.value, chosen.value.open) || (kept.value !== null && steps.value?.shown === kept.value));
+const isKeptNamed = computed(() => kept.value !== null && isNamedRow([kept.value], chosen.value.open));
+// A narrow window shows the pane for an item the address names, and for one kept at the address it was sent from, though the list dropped it.
+const isKeptInSight = ref(false);
+const isKeptSettled = ref(false);
+const isOpen = computed(() => isNamedRow(shown.value, chosen.value.open) || isKeptNamed.value || (isKeptInSight.value && steps.value?.shown === kept.value));
 
-// The address the screen itself moves to: not the owner's change, so it keeps the kept item.
+// The address the screen itself moves to: not the owner's change, so it keeps the pane in sight.
 let ownAddress: string | null = null;
 // replace, not push: the address loses a module no waiting record has, as the old page ignored it, with no history entry.
 watch(sentModule, (checked) => {
@@ -65,14 +70,17 @@ watch(sentModule, (checked) => {
 watch(() => chosen.value.open, (open) => {
   if (open !== '') document.getElementById(`${ROW_ID_PREFIX}${open}`)?.scrollIntoView({ block: 'nearest' });
 }, { flush: 'post' });
-// Any change of address the owner makes (a row, a chip, Previous or Next) lets the kept item go.
+// Another item's address lets the kept one go; one that names no item, as a chip's, does so only when no words in it wait to be sent.
 watch(() => route.fullPath, (address) => {
-  if (address !== ownAddress) kept.value = null;
+  if (address !== ownAddress) isKeptInSight.value = false;
   ownAddress = null;
+  if (!isKeptNamed.value && (chosen.value.open !== '' || isKeptSettled.value)) kept.value = null;
 });
 
 function keepShown(): void {
   kept.value = steps.value?.shown ?? null;
+  isKeptInSight.value = true;
+  isKeptSettled.value = false;
 }
 
 function metaOf(entry: WaitingEntry): string {
@@ -86,7 +94,7 @@ function metaOf(entry: WaitingEntry): string {
   <Page>
     <div class="grid grid-cols-[minmax(330px,410px)_minmax(0,1fr)] items-start gap-8 max-wide:block">
       <div :class="{ 'max-wide:hidden': isOpen }">
-        <h1>Waiting for you<span :class="HEADING_COUNT_LOOK">{{ waits.length }}<template v-if="unreadCount"> · {{ unreadCount }} cannot be read</template></span></h1>
+        <h1>Waiting for you<span v-if="isCounted" :class="HEADING_COUNT_LOOK">{{ waits.length }}<template v-if="unreadCount"> · {{ unreadCount }} cannot be read</template></span></h1>
         <Toolbar>
           <ToolRow v-for="row in toolbar" :key="row.label" :label="row.label">
             <Tool v-for="(chip, position) in row.chips" :key="position" :text="chip.text" :to="chip.href" :active="chip.active" :count="chip.count" />
@@ -106,7 +114,7 @@ function metaOf(entry: WaitingEntry): string {
           </template>
         </div>
       </div>
-      <WaitingPane v-if="steps" :class="{ 'max-wide:hidden': !isOpen }" :steps="steps" :chosen="chosen" @sent="keepShown" />
+      <WaitingPane v-if="steps" :class="{ 'max-wide:hidden': !isOpen }" :steps="steps" :chosen="chosen" @sent="keepShown" @settled="isKeptSettled = true" />
     </div>
   </Page>
 </template>
