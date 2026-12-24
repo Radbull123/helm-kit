@@ -148,6 +148,7 @@ class ThreadModel(BaseModel):
 class ThreadAuthor(ThreadModel):
     kind: Literal["owner", "session"]
     label: str
+    agent: bool  # an agent wrote the words, as harness tells it; the label is only a name
 
 
 class PickedOption(ThreadModel):
@@ -158,18 +159,16 @@ class PickedOption(ThreadModel):
 class ThreadEntry(ThreadModel):
     """One entry; the fields after `text` are null where its kind has none."""
 
-    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
-
     id: str
     at: str
     author: ThreadAuthor
     entry_kind: str
     text: str
-    picked: PickedOption | None = None
-    decision: str | None = None
-    verdict: str | None = None
-    before: str | None = None
-    after: str | None = None
+    picked: PickedOption | None
+    decision: str | None
+    verdict: str | None
+    before: str | None
+    after: str | None
 
 
 class Turn(ThreadModel):

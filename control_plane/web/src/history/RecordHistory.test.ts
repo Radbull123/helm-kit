@@ -71,8 +71,8 @@ test('recordHistory__when_older_is_pressed__then_the_entries_before_join_above_t
     .toEqual([[{ path, query: {} }, { path, query: { before: 'e4' } }], 0]);
 });
 
-const AGENT = { kind: 'session', label: 'claude-code · 0a1b2c3d' } as const;
-const OTHER_AGENT = { kind: 'session', label: 'claude-code · 9f8e7d6c' } as const;
+const AGENT = { kind: 'session', label: 'claude-code · 0a1b2c3d', agent: true } as const;
+const OTHER_AGENT = { kind: 'session', label: 'claude-code · 9f8e7d6c', agent: true } as const;
 const step = (id: string, author: ThreadEntry['author'] = AGENT): ThreadEntry => threadEntry(id, { author, entry_kind: 'step' });
 
 /** The history's rows as read: the words of each row's parts in order, without its time, which has its own tests. */
@@ -110,16 +110,15 @@ test('recordHistory__when_an_entry_says_more_than_words__then_its_row_says_who_a
     threadEntry('t2', { author: AGENT, entry_kind: 'status', text: 'pending → in_progress' }),
     threadEntry('a1', { entry_kind: 'answer', picked: { letter: 'A', text: 'By post' }, decision: 'D-T-9201' }),
     threadEntry('v1', { entry_kind: 'verdict', verdict: 'reject', decision: 'D-T-9202' }), threadEntry('u1', { author: AGENT, entry_kind: 'a kind nobody knows' }),
-    threadEntry('h1', { author: { kind: 'session', label: 'harness' }, entry_kind: 'error' }),
-    threadEntry('h2', { author: { kind: 'session', label: 'a commit by hand' }, entry_kind: 'status', text: 'open' }),
+    threadEntry('a2', { author: { kind: 'session', label: 'Mia · written by claude-code', agent: false }, entry_kind: 'answer', decision: 'D-T-9203' }),  // in doubt, so no pick
     threadEntry('chat:20261221T101426Z', { entry_kind: 'chat', text: 'How it is sent' }),
-    threadEntry('n1', { author: { kind: 'session', label: 'Anna' } })]);  // a session may take the owner's own name
+    threadEntry('n1', { author: { kind: 'session', label: 'Anna', agent: true } })]);  // a session may take the owner's own name
 
   expect(rowsOn(screen)).toEqual(['Anna Note c1', 'Agent claude-code · 0a1b2c3d reply Note p1', 'Anna answered → open',
     'Agent claude-code · 0a1b2c3d pending → in_progress', 'Anna answer D-T-9201 A. By post Note a1', 'Anna verdict reject D-T-9202 Note v1',
-    'Agent claude-code · 0a1b2c3d a kind nobody knows Note u1', 'harness error Note h1', 'a commit by hand open', 'Anna chat How it is sent', 'Agent Anna Note n1']);
+    'Agent claude-code · 0a1b2c3d a kind nobody knows Note u1', 'Mia · written by claude-code answer D-T-9203 Note a2', 'Anna chat How it is sent', 'Agent Anna Note n1']);
   const isOwnersLook = screen.findAll(`${BLOCK} > ol > li`).map((row) => row.classes('border-accent'));
-  expect([isOwnersLook.at(0), isOwnersLook.at(-1)]).toEqual([true, false]);
+  expect(isOwnersLook).toEqual([true, false, false, false, true, true, false, false, true, false]);
 });
 
 test('recordHistory__when_words_name_a_record_or_a_pr__then_those_are_links_and_markup_stays_text', async () => {

@@ -17,7 +17,7 @@ import { commentLine, TOO_LONG_LINE, writeOutcome } from '../owner/ownerSentence
 import { RECORD_COLLECTIONS } from '../paths';
 import type { PrLinking } from '../record/recordParts';
 import RecordText from '../record/RecordText.vue';
-import { changeOf, isAgent, rowsOf } from './historyRows';
+import { changeOf, rowsOf } from './historyRows';
 
 const props = defineProps<{ record: Pick<RecordReply, 'id' | 'kind'>; linking: PrLinking }>();
 // sent: the field holds words, so a list that shows this record keeps it shown whatever its next reads say. settled: it is empty again.
@@ -93,14 +93,14 @@ const line = computed(() => [
     <ol class="m-0 mt-3 list-none p-0">
       <li v-for="{ first, steps } in rows" :key="first.id" :class="['mb-3.5 border-l-[3px] pl-3.5', edgeOf(first)]">
         <details v-if="steps.length" class="text-[13px] text-muted">
-          <summary class="cursor-pointer wrap-anywhere"><template v-if="isAgent(first)">Agent · </template>{{ first.author.label }} · {{ steps.length === 1 ? '1 step' : `${steps.length} steps` }}</summary>
+          <summary class="cursor-pointer wrap-anywhere"><template v-if="first.author.agent">Agent · </template>{{ first.author.label }} · {{ steps.length === 1 ? '1 step' : `${steps.length} steps` }}</summary>
           <ul class="mt-1.5 mb-0 pl-5">
             <li v-for="step in steps" :key="step.id" class="whitespace-pre-wrap wrap-anywhere"><RecordText :text="step.text" :named="named" :linking="linking" /></li>
           </ul>
         </details>
         <template v-else>
           <div :class="[ROW_LOOK, 'wrap-anywhere']">
-            <span v-if="isAgent(first)">Agent</span>
+            <span v-if="first.author.agent">Agent</span>
             <b :class="first.entry_kind === 'status' ? 'font-normal' : 'font-semibold text-strong'">{{ first.author.label }}</b>
             <span v-if="first.entry_kind === 'status'">{{ changeOf(first) }}</span>
             <span v-else-if="first.entry_kind !== 'comment'" :class="KIND_LOOKS[first.entry_kind]">{{ first.entry_kind }}</span>

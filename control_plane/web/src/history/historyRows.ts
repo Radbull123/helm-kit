@@ -23,11 +23,3 @@ export function rowsOf(entries: readonly ThreadEntry[]): readonly HistoryRow[] {
 export function changeOf(entry: ThreadEntry): string {
   return [entry.before, entry.after].filter(Boolean).join(' → ').replaceAll('_', ' ') || entry.text;
 }
-
-// Harness's own names for what no agent wrote; any other session's label is only a name, so `Agent` stands before it.
-const NOT_AGENTS: ReadonlySet<string> = new Set(['harness', 'a commit by hand']);
-
-/** Whether the row says `Agent` before the label. */
-export function isAgent(entry: ThreadEntry): boolean {
-  return entry.author.kind === 'session' && !NOT_AGENTS.has(entry.author.label);
-}

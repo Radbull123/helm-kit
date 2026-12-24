@@ -11,7 +11,7 @@ from control_plane.tests.control_plane_runs import MEMORY_FOLDER, api_client, me
 from control_plane.tests.loop_runs import in_own_loop
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.memory.threads import HarnessThreads
-from kit.tests.helm_kit_runs import make_repo
+from kit.tests.helm_kit_runs import git_lines, make_repo, write_files
 from kit.tests.roadmap_runs import MODULE, feature, roadmap, roadmap_text
 
 RECORD_ID = "BIL-001"
@@ -73,7 +73,7 @@ def test_record_thread__when_an_entry_holds_an_address__then_the_reply_scrubs_it
     newest = client.get(THREAD_PATH)
 
     [last] = [entry for entry in newest.json()["entries"] if entry["id"] == entry_id(ENTRY_COUNT)]
-    assert last == {**written(ENTRY_COUNT, "Ask [email]"), "picked": None, "decision": None, "verdict": None, "before": None, "after": None}
+    assert last == {**written(ENTRY_COUNT, "Ask [email]"), "author": {"kind": "session", "label": AGENT, "agent": True}, "picked": None, "decision": None, "verdict": None, "before": None, "after": None}
 
 
 def test_threads__when_a_history_holds_an_address__then_its_words_and_label_leave_the_memory_layer_scrubbed(tmp_path: Path, git_environ: dict[str, str]):
@@ -90,6 +90,35 @@ def test_record_thread__when_its_words_name_records__then_the_page_names_those_m
     newest = api_client(project).get(THREAD_PATH).json()
 
     assert (newest["mentions"], newest["acceptance_mentions"]) == ([{"id": "D-T-0001", "kind": "decision"}], [])
+
+
+QUESTION_ID, DECISION_ID = "Q-billing-0001", "D-T-0002"
+QUESTION_FILE = f"inbox/helm/{QUESTION_ID}.md"
+
+
+def question_text(status: str) -> str:
+    return (f"---\nid: {QUESTION_ID}\nstatus: {status}\nmodule: {MODULE}\nrecorded_at: 2026-12-20T09:00:00Z\n---\n# {QUESTION_ID} · How is it sent?\n\n"
+            "## Options the team sees\n- A. By post\n- B. By courier\n")
+
+
+def test_record_thread__when_a_question_was_answered_before_it_had_a_thread__then_its_answer_gives_the_picked_option_and_the_decision(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    project = tmp_path / "project"
+    memory = make_repo(project / MEMORY_FOLDER, git_environ, {"STANDARD.md": "# STANDARD\n", QUESTION_FILE: question_text("open")})
+    write_files(memory, {
+        QUESTION_FILE: question_text("answered"),
+        f"decisions/{DECISION_ID}.md": f"---\nid: {DECISION_ID}\nstatus: active\nrecorded_at: 2026-12-20T10:00:00Z\n---\n# {DECISION_ID} · By courier\n\n## Decision\nSend it by courier.\n",
+        f"outbox/{MODULE}/{QUESTION_ID}.answered.md": f"---\nquestion: {QUESTION_ID}\ndecision: {DECISION_ID}\nanswered_by: mira\n---\nB, from May\n"})
+    git_lines(memory, git_environ, "add", "--all")
+    git_lines(memory, git_environ, "commit", "--quiet", "-m", "answered")
+
+    entries = api_client(memory_locations(project, memory)).get(f"/api/records/{QUESTION_ID}/thread").json()["entries"]
+
+    assert [(entry["entry_kind"], entry["text"], entry["picked"], entry["decision"], entry["before"], entry["after"]) for entry in entries] == [
+        ("status", "open", None, None, None, "open"),
+        ("answer", "B, from May", {"letter": "B", "text": "By courier"}, DECISION_ID, None, None),
+        ("status", "open → answered", None, None, "open", "answered")]
 
 
 def test_record_thread__when_it_cannot_be_given__then_the_reply_is_a_problem(tmp_path: Path, git_environ: dict[str, str]):

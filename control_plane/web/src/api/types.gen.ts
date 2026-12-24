@@ -1494,6 +1494,8 @@ export interface components {
         };
         /** ThreadAuthor */
         ThreadAuthor: {
+            /** Agent */
+            agent: boolean;
             /**
              * Kind
              * @enum {string}
